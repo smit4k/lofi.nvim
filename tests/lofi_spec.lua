@@ -3,6 +3,7 @@ local original = {
   executable = vim.fn.executable,
   stdpath = vim.fn.stdpath,
   input = vim.ui.input,
+  select = vim.ui.select,
   system = vim.system,
   notify = vim.notify,
   kill = uv.kill,
@@ -132,7 +133,7 @@ describe("lofi.nvim", function()
   after_each(function()
     lofi.stop()
     vim.fn.executable, vim.fn.stdpath = original.executable, original.stdpath
-    vim.ui.input = original.input
+    vim.ui.input, vim.ui.select = original.input, original.select
     vim.system, vim.notify = original.system, original.notify
     uv.kill, uv.os_uname = original.kill, original.uname
     for _, module in ipairs(telescope_modules) do
@@ -224,6 +225,68 @@ describe("lofi.nvim", function()
     end))
     vim.wait(10)
     assert.equals(0, vim.fn.isdirectory(dir .. "/lofi"))
+  end)
+
+  it("saves YouTube and direct livestreams and controls audio-only playback", function()
+    local youtube = "https://www.youtube.com/@claude/live"
+    local radio = "https://radio.example.test/live.m3u8?station=lofi"
+    local answers = { "Radio", youtube, radio, "" }
+    vim.ui.input = function(_, confirm)
+      confirm(table.remove(answers, 1))
+    end
+    vim.ui.select = function(choices, _, confirm)
+      assert.same({ "Audio file", "Livestream" }, choices)
+      assert.equals(1, #answers)
+      confirm("Livestream")
+    end
+    vim.fn.executable = function(name)
+      return (name == "mpv" or name == "yt-dlp") and 1 or 0
+    end
+    vim.cmd("Lofi add")
+    assert(vim.wait(1000, function()
+      return messages[1] == "Saved playlist Radio"
+    end))
+
+    lofi.setup()
+    select_playlist("Radio")
+    local stream = jobs[1]
+    assert.equals("mpv", stream.args[1])
+    assert(vim.tbl_contains(stream.args, "--no-video"))
+    assert.equals(youtube, stream.args[#stream.args])
+    vim.wait(150)
+    assert.same({ "Saved playlist Radio" }, messages)
+
+    vim.cmd("Lofi pause")
+    vim.cmd("Lofi play")
+    vim.cmd("Lofi next")
+    assert.same({ "sigstop", "sigcont", "sigterm" }, stream.signals)
+    stream:finish(4)
+    wait_for_jobs(2)
+    assert.equals("mpv", jobs[2].args[1])
+    assert.equals(radio, jobs[2].args[#jobs[2].args])
+    vim.cmd("Lofi pause")
+    vim.cmd("Lofi stop")
+    assert.same({ "sigstop", "sigterm", "sigcont" }, jobs[2].signals)
+  end)
+
+  it("skips a YouTube livestream when yt-dlp is missing", function()
+    local source = "https://youtu.be/tRsQsTMvPNg"
+    vim.fn.executable = function(name)
+      return name == "yt-dlp" and 0 or 1
+    end
+    lofi.setup({ playlists = { Mix = { { source = source }, { source = first } } } })
+    select_playlist("Mix")
+    wait_for_jobs(1)
+    assert.matches("Install yt-dlp", messages[1], 1, true)
+    assert.same({ "/usr/bin/afplay", first }, jobs[1].args)
+  end)
+
+  it("validates live sources and recognizes YouTube hosts", function()
+    local track = require("lofi.playlists").track
+    assert.is_nil(track({ source = first, live = true }))
+    assert.is_nil(track({ source = "https://example.test/stream", live = "true" }))
+    assert.is_true(track({ source = "https://www.YouTube.com/live/example" }).live)
+    assert.is_nil(track({ source = "https://youtube.com.example.test/song.mp3" }).live)
   end)
 
   it("pauses, resumes, wraps in order, and restarts after stop", function()

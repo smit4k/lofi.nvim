@@ -39,6 +39,12 @@ function M.valid_name(name)
   return type(name) == "string" and name ~= "" and vim.trim(name) == name and not name:find("%c")
 end
 
+function M.is_youtube(source)
+  local authority = source:match("^https?://([^/%s?#]+)") or ""
+  local host = authority:gsub("^.*@", ""):gsub(":%d+$", ""):gsub("%.$", ""):lower()
+  return host == "youtube.com" or host == "youtu.be" or host:match("%.youtube%.com$") ~= nil
+end
+
 function M.track(track)
   if type(track) ~= "table" or type(track.source) ~= "string" or vim.trim(track.source) == "" then
     return nil, "Each track needs an audio URL or file path."
@@ -50,7 +56,14 @@ function M.track(track)
   local source = track.source
   local remote = source:match("^https?://[^/%s?#]+") ~= nil
   if not remote and source:match("^%a[%w+.-]*://") then
-    return nil, "Use a direct HTTP(S) audio URL or a local path."
+    return nil, "Use an HTTP(S) URL or a local path."
+  end
+  if track.live ~= nil and type(track.live) ~= "boolean" then
+    return nil, "The live option must be a boolean."
+  end
+  local live = track.live or M.is_youtube(source)
+  if live and (not remote or source:find("%s")) then
+    return nil, "Livestreams need an HTTP(S) URL without spaces."
   end
   if not remote then
     source = vim.fn.fnamemodify(source, ":p")
@@ -75,6 +88,7 @@ function M.track(track)
     source = source,
     title = title ~= "" and title or "Untitled track",
     artist = artist ~= "" and artist or "Unknown artist",
+    live = live or nil,
   }
 end
 

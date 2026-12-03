@@ -113,7 +113,7 @@ function M.add()
 
     local tracks = {}
     local function prompt_track()
-      local prompt = #tracks == 0 and "Audio path or direct URL: " or "Audio path or direct URL (blank to save): "
+      local prompt = #tracks == 0 and "Audio path or URL: " or "Audio path or URL (blank to save): "
       vim.ui.input({ prompt = prompt }, function(source)
         if source == nil then
           return
@@ -139,22 +139,43 @@ function M.add()
           vim.schedule(prompt_track)
           return
         end
-        vim.ui.input({ prompt = "Song title (optional): " }, function(title)
-          if title == nil then
+        local function add_track(entry)
+          local item, track_err = playlists.track(entry)
+          if item then
+            tracks[#tracks + 1] = item
+          else
+            warn(track_err)
+          end
+          vim.schedule(prompt_track)
+        end
+        local function add_source(kind)
+          if kind == "Livestream" then
+            add_track({ source = track.source, title = name, live = true })
             return
           end
-          vim.ui.input({ prompt = "Artist (optional): " }, function(artist)
-            if artist == nil then
+          if kind ~= "Audio file" then
+            return
+          end
+          vim.ui.input({ prompt = "Song title (optional): " }, function(title)
+            if title == nil then
               return
             end
-            tracks[#tracks + 1] = playlists.track({
-              source = track.source,
-              title = vim.trim(title) ~= "" and title or track.title,
-              artist = artist,
-            })
-            vim.schedule(prompt_track)
+            vim.ui.input({ prompt = "Artist (optional): " }, function(artist)
+              if artist == nil then
+                return
+              end
+              add_track({ source = track.source, title = title, artist = artist })
+            end)
           end)
-        end)
+        end
+
+        if track.live then
+          add_source("Livestream")
+        elseif track.source:match("^https?://") then
+          vim.ui.select({ "Audio file", "Livestream" }, { prompt = "URL type" }, add_source)
+        else
+          add_source("Audio file")
+        end
       end)
     end
     prompt_track()

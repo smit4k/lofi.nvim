@@ -1,8 +1,9 @@
 local uv = vim.uv
 local notice = require("lofi.notify")
+local playlists = require("lofi.playlists")
 local M = {}
 
-local tracks, index, executable
+local tracks, index
 local failures = 0
 local current, job
 local prepare
@@ -23,7 +24,15 @@ local function activate(request)
     stop_notice(current)
   end
   if job and current and current.process == job and not job:is_closing() then
-    job:kill("sigkill")
+    if current.track.live then
+      -- Let mpv cancel its extractor before exiting.
+      job:kill("sigterm")
+      if current.paused then
+        job:kill("sigcont")
+      end
+    else
+      job:kill("sigkill")
+    end
   end
   if current and current.tempdir then
     vim.fn.delete(current.tempdir, "rf")
@@ -40,21 +49,27 @@ local function advance(offset)
 end
 
 local function failed(request, message)
-  warn(request.track.title .. ": " .. message)
-  failures = failures + 1
-  if failures >= #tracks then
-    activate(nil)
-    warn("Stopped after a full pass without a playable track.")
-  else
-    advance(1)
-  end
+  -- Defer synchronous failures so skipping a playlist cannot recurse on the Lua stack.
+  vim.schedule(function()
+    if current ~= request then
+      return
+    end
+    warn(request.track.title .. ": " .. message)
+    failures = failures + 1
+    if failures >= #tracks then
+      activate(nil)
+      warn("Stopped after a full pass without a playable track.")
+    else
+      advance(1)
+    end
+  end)
 end
 
 local function run(request, args, done)
   local ok, process = pcall(
     vim.system,
     args,
-    { text = true, stdout = false },
+    { text = true, stdout = request.track.live == true },
     vim.schedule_wrap(function(result)
       job = nil
       if current ~= request then
@@ -64,18 +79,14 @@ local function run(request, args, done)
       elseif result.code == 0 and result.signal == 0 then
         done()
       else
+        local stdout = vim.trim(result.stdout or ""):match("^[^\r\n]+")
         local stderr = vim.trim(result.stderr or ""):match("^[^\r\n]+")
-        failed(request, stderr or ("%s exited with code %d."):format(args[1], result.code))
+        failed(request, stdout or stderr or ("%s exited with code %d."):format(args[1], result.code))
       end
     end)
   )
   if not ok then
-    -- Defer resolution so a playlist of spawn failures cannot recurse on the Lua stack.
-    vim.schedule(function()
-      if current == request then
-        failed(request, tostring(process))
-      end
-    end)
+    failed(request, tostring(process))
     return
   end
   job = process
@@ -83,15 +94,15 @@ local function run(request, args, done)
   return process
 end
 
-local function play_file(request)
-  local playback = run(request, { executable, request.path }, function()
+local function play_audio(request, args)
+  local playback = run(request, args, function()
     failures = 0
     advance(1)
   end)
-  if not playback then
+  request.playback = playback
+  if not playback or request.track.live then
     return
   end
-  request.playback = playback
   vim.defer_fn(function()
     if current == request and not request.paused and not playback:is_closing() then
       request.stop_notice = notice.now_playing(request.track)
@@ -99,12 +110,46 @@ local function play_file(request)
   end, 120)
 end
 
+local function play_stream(request)
+  if vim.fn.executable("mpv") == 0 then
+    failed(request, "Install mpv to play livestreams.")
+    return
+  end
+
+  local source = request.track.source
+  local args = { "mpv", "--no-config", "--no-video", "--no-input-terminal", "--msg-level=all=error" }
+  if playlists.is_youtube(source) then
+    if vim.fn.executable("yt-dlp") == 0 then
+      failed(request, "Install yt-dlp to play YouTube livestreams.")
+      return
+    end
+    args[#args + 1] = "--script-opts=ytdl_hook-try_ytdl_first=yes,ytdl_hook-ytdl_path=yt-dlp"
+  end
+  vim.list_extend(args, { "--", source })
+  play_audio(request, args)
+end
+
 prepare = function(request)
   if request.paused then
     return
   end
+
+  local platform = uv.os_uname().sysname
+  if platform ~= "Darwin" and platform ~= "Linux" then
+    failed(request, "Playback is available on macOS and Linux.")
+    return
+  end
+  if request.track.live then
+    play_stream(request)
+    return
+  end
+  local executable = platform == "Darwin" and "/usr/bin/afplay" or "pw-play"
+  if vim.fn.executable(executable) == 0 then
+    failed(request, "Audio player unavailable: " .. executable)
+    return
+  end
   if request.path then
-    play_file(request)
+    play_audio(request, { executable, request.path })
     return
   end
 
@@ -112,27 +157,20 @@ prepare = function(request)
   if not source:match("^https?://") then
     local stat = uv.fs_stat(source)
     if stat and stat.type == "file" then
-      request.path = source
-      play_file(request)
+      play_audio(request, { executable, source })
     else
-      vim.schedule(function()
-        if current == request then
-          failed(request, "File does not exist or is not a regular file.")
-        end
-      end)
+      failed(request, "File does not exist or is not a regular file.")
     end
     return
   end
 
   if vim.fn.executable("curl") == 0 then
-    activate(nil)
-    warn("Install curl to play direct audio URLs.")
+    failed(request, "Install curl to play direct audio URLs.")
     return
   end
   local dir, err = uv.fs_mkdtemp(vim.fn.tempname() .. "-lofi-XXXXXX")
   if not dir then
-    activate(nil)
-    warn("Could not create a temporary audio directory: " .. err)
+    failed(request, "Could not create a temporary audio directory: " .. err)
     return
   end
   request.tempdir = dir
@@ -168,19 +206,6 @@ prepare = function(request)
 end
 
 local function start(offset)
-  local platform = uv.os_uname().sysname
-  if platform == "Darwin" then
-    executable = "/usr/bin/afplay"
-  elseif platform == "Linux" then
-    executable = "pw-play"
-  else
-    warn("Playback is available on macOS and PipeWire-based Linux.")
-    return
-  end
-  if vim.fn.executable(executable) == 0 then
-    warn("Audio player unavailable: " .. executable)
-    return
-  end
   failures = 0
   advance(offset)
 end

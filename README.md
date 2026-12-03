@@ -4,7 +4,7 @@ Play lofi music in the background while you edit in Neovim. Pick a playlist, con
 
 ## Installation
 
-Use Neovim 0.10 or later. macOS uses the included `afplay`. Linux needs a running PipeWire session and `pw-play` with MP3 support. Direct audio URLs, including the bundled tracks, need `curl`. Install [nvim-notify](https://github.com/rcarriga/nvim-notify) for the animated popup. With Neovim's notifier, you still get the song and artist.
+Use Neovim 0.10 or later. For local and downloaded tracks, macOS uses the included `afplay`, and Linux uses `pw-play` with MP3 support and a running PipeWire session. Direct audio URLs, including the bundled tracks, need `curl`. Install [nvim-notify](https://github.com/rcarriga/nvim-notify) for the animated popup. With Neovim's notifier, you still get the song and artist.
 
 Add the repository with your plugin manager. The playlist picker uses [telescope.nvim](https://github.com/nvim-telescope/telescope.nvim) and its dependency [plenary.nvim](https://github.com/nvim-lua/plenary.nvim). On Neovim 0.10, use [Telescope 0.1.8](https://github.com/nvim-telescope/telescope.nvim/tree/0.1.8).
 
@@ -31,11 +31,19 @@ Open `:Lofi`, type to filter the playlists, and press Enter to play one. Call `s
 | `:Lofi prev` | Play the previous track. |
 | `:Lofi add` | Create and save a playlist. |
 
-Playlists play in order and wrap at the end. The now-playing bars are a short decorative animation. Remote audio is downloaded one track at a time, with a 60-second timeout and a 64 MiB limit. Local formats depend on your system player.
+Playlists play in order and wrap at the end. The now-playing bars are a short decorative animation. Direct audio files are downloaded one track at a time, with a 60-second timeout and a 64 MiB limit. Local formats depend on your system player.
 
 ## Custom playlists and autoplay
 
-Run `:Lofi add`, enter a unique name, and provide each track's local path or direct HTTP(S) audio URL. The title and artist prompts are optional. Enter a blank source after the last track to save. Cancel a prompt to discard the draft.
+Run `:Lofi add`, enter a unique name, and provide each track's local path or HTTP(S) URL. Choose **Audio file** for direct audio file URLs. The title and artist prompts are optional for songs. Enter a blank source after the last track to save. Cancel a prompt to discard the draft.
+
+### Livestreams
+
+Paste a YouTube livestream URL into `:Lofi add`, for example `https://www.youtube.com/@claude/live` for Claude FM. For other HTTP(S) feeds such as HLS or internet radio, choose **Livestream** when prompted. After saving, open `:Lofi` to play the playlist. Live entries play audio only and skip song notifications.
+
+Livestreams require [mpv](https://mpv.io/installation/) on your `PATH`. YouTube also requires [yt-dlp and its YouTube dependencies](https://github.com/yt-dlp/yt-dlp/wiki/EJS), including a JavaScript runtime such as Deno. For example, on macOS with Homebrew, run `brew install mpv yt-dlp deno`.
+
+### Lua configuration
 
 Playlists created in Neovim are stored under `stdpath("data")/lofi/playlists`. You can also define them in your Lua configuration. Configured playlists take precedence over saved playlists with the same name. Relative file paths are resolved when entered or configured.
 
@@ -46,6 +54,12 @@ require("lofi").setup({
     ["My mixes"] = {
       { source = "~/Music/lofi/late-night.mp3", title = "Late Night", artist = "My favorite artist" },
       { source = "~/Music/lofi/morning.wav" },
+    },
+    ["Claude FM"] = {
+      { source = "https://www.youtube.com/@claude/live" },
+    },
+    ["Internet radio"] = {
+      { source = "https://radio.example.org/live.m3u8", live = true },
     },
   },
 })
