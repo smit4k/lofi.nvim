@@ -359,7 +359,7 @@ describe("lofi.nvim", function()
     assert.equals("https://www.youtube.com/watch?v=fFq6ZQ088PY", jobs[4].args[#jobs[4].args])
     assert(
       vim.wait(1000, function()
-        return messages[#messages] == "2 AM Lucid — Dusqk"
+        return messages[#messages] == "2 AM Lucid - Dusqk"
       end, 5),
       vim.inspect(messages)
     )
