@@ -118,9 +118,9 @@ describe("lofi.nvim", function()
       function job:kill(signal)
         self.signals[#self.signals + 1] = signal
       end
-      function job:finish(code, signal)
+      function job:finish(code, signal, stdout)
         self.exited = true
-        callback({ code = code or 0, signal = signal or 0 })
+        callback({ code = code or 0, signal = signal or 0, stdout = stdout })
       end
       jobs[#jobs + 1] = job
       return job
@@ -329,6 +329,62 @@ describe("lofi.nvim", function()
     end))
     select_playlist("Radio")
     assert.equals(radio, jobs[2].args[#jobs[2].args])
+  end)
+
+  it("advances through a saved YouTube playlist and shows the current song", function()
+    local source = "https://www.youtube.com/watch?v=bri4Tb5p9Ts&list=OLAK5uy_keNHrF9W6XPVXu1vC77IbhEqFpogBR46g"
+    local storage = require("lofi.playlists")
+    assert(storage.save("Album", { { source = source, live = true } }, {}))
+    select_playlist("Album")
+
+    assert.equals("yt-dlp", jobs[1].args[1])
+    assert(vim.tbl_contains(jobs[1].args, "--yes-playlist"))
+    local entries = {
+      { id = "bri4Tb5p9Ts", title = "Heaven.exe", channel = "Dusqk" },
+      { id = "fjU7xOMCu7s", title = "Gods Garden", artist = "Dusqk" },
+      { id = "fFq6ZQ088PY", title = "2 AM Lucid", artist = vim.NIL, channel = "Dusqk" },
+    }
+    jobs[1]:finish(0, 0, vim.json.encode({ entries = entries }))
+    wait_for_jobs(2)
+    assert.equals("https://www.youtube.com/watch?v=bri4Tb5p9Ts", jobs[2].args[#jobs[2].args])
+
+    jobs[2]:finish()
+    wait_for_jobs(3)
+    assert.equals("https://www.youtube.com/watch?v=fjU7xOMCu7s", jobs[3].args[#jobs[3].args])
+
+    vim.cmd("Lofi next")
+    assert.same({ "sigterm" }, jobs[3].signals)
+    jobs[3]:finish(0, 15)
+    wait_for_jobs(4)
+    assert.equals("https://www.youtube.com/watch?v=fFq6ZQ088PY", jobs[4].args[#jobs[4].args])
+    assert(
+      vim.wait(1000, function()
+        return messages[#messages] == "2 AM Lucid — Dusqk"
+      end, 5),
+      vim.inspect(messages)
+    )
+  end)
+
+  it("checks a YouTube playlist's tracks before saving its URL", function()
+    local source = "https://www.youtube.com/playlist?list=PL123"
+    local answers = { "Album", source, source }
+    vim.ui.input = function(_, confirm)
+      assert(#answers > 0, "Unexpected extra input prompt")
+      confirm(table.remove(answers, 1))
+    end
+    vim.cmd("Lofi add")
+
+    assert.equals("yt-dlp", jobs[1].args[1])
+    jobs[1]:finish(0, 0, '{"entries":[]}')
+    wait_for_jobs(2)
+    assert.matches("Enter the source again", messages[1], 1, true)
+    assert.equals(0, vim.fn.isdirectory(dir .. "/lofi"))
+
+    jobs[2]:finish(0, 0, '{"entries":[{"id":"bri4Tb5p9Ts"}]}')
+    assert(vim.wait(1000, function()
+      return messages[2] == "Saved playlist Album"
+    end))
+    assert.equals(source, require("lofi.playlists").load({}).Album[1].source)
   end)
 
   it("controls audio-only playback for configured livestreams", function()

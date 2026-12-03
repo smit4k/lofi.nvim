@@ -15,6 +15,13 @@ For playlists of audio files, enter a blank source after the last track to
 save. Song titles and artists are optional. Playlists run in order and wrap
 at the end.
 
+YOUTUBE PLAYLISTS                                      *lofi-youtube-playlists*
+
+Paste a YouTube playlist link or a watch link that includes list= into :Lofi
+add. Lofi checks the track list and saves the link automatically. Songs play
+in playlist order. Use :Lofi next and :Lofi prev to move between songs. Saved
+and configured YouTube playlist links are loaded when you play them.
+
 LIVESTREAMS                                                 *lofi-livestreams*
 
 Paste a YouTube livestream URL into :Lofi add. For example, use
@@ -46,9 +53,9 @@ REQUIREMENTS                                                  *lofi-requirements
 Neovim 0.10 or later. For local and downloaded tracks, macOS uses afplay,
 and Linux uses pw-play with MP3 support and a running PipeWire session.
 Direct audio files require curl.
-Livestreams require mpv on PATH. YouTube also requires yt-dlp and its YouTube
-dependencies, including a JavaScript runtime such as Deno. See
-https://github.com/yt-dlp/yt-dlp/wiki/EJS for installation details.
+Livestreams and YouTube links require mpv on PATH. YouTube also requires
+yt-dlp and its YouTube dependencies, including a JavaScript runtime such as
+Deno. See https://github.com/yt-dlp/yt-dlp/wiki/EJS for installation details.
 The picker uses telescope.nvim and plenary.nvim. Use Telescope 0.1.8 with
 Neovim 0.10.
 nvim-notify shows a brief now-playing popup with decorative bars.

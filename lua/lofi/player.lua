@@ -3,6 +3,7 @@ local notice = require("lofi.notify")
 local playlists = require("lofi.playlists")
 local M = {}
 
+local stream_timeout = 20000
 local tracks, index
 local failures = 0
 local current, job
@@ -19,12 +20,16 @@ local function stop_notice(request)
   end
 end
 
+local function uses_mpv(track)
+  return track.live or playlists.is_youtube(track.source)
+end
+
 local function activate(request)
   if current then
     stop_notice(current)
   end
   if job and current and current.process == job and not job:is_closing() then
-    if current.track.live then
+    if uses_mpv(current.track) then
       -- Let mpv cancel its extractor before exiting.
       job:kill("sigterm")
       if current.paused then
@@ -65,11 +70,11 @@ local function failed(request, message)
   end)
 end
 
-local function run(request, args, done)
+local function run(request, args, done, timeout)
   local ok, process = pcall(
     vim.system,
     args,
-    { text = true, stdout = request.track.live == true },
+    { text = true, stdout = uses_mpv(request.track), timeout = timeout },
     vim.schedule_wrap(function(result)
       job = nil
       if current ~= request then
@@ -77,7 +82,7 @@ local function run(request, args, done)
           prepare(current)
         end
       elseif result.code == 0 and result.signal == 0 then
-        done()
+        done(result.stdout)
       else
         local stdout = vim.trim(result.stdout or ""):match("^[^\r\n]+")
         local stderr = vim.trim(result.stderr or ""):match("^[^\r\n]+")
@@ -112,17 +117,45 @@ end
 
 local function stream_args(source)
   if vim.fn.executable("mpv") == 0 then
-    return nil, "Install mpv to play livestreams."
+    return nil, "Install mpv to play YouTube links and livestreams."
   end
 
   local args = { "mpv", "--no-config", "--no-video", "--no-input-terminal", "--msg-level=all=error" }
   if playlists.is_youtube(source) then
     if vim.fn.executable("yt-dlp") == 0 then
-      return nil, "Install yt-dlp to play YouTube livestreams."
+      return nil, "Install yt-dlp to play YouTube links."
     end
     args[#args + 1] = "--script-opts=ytdl_hook-try_ytdl_first=yes,ytdl_hook-ytdl_path=yt-dlp"
   end
   return args
+end
+
+local function youtube_playlist_args(source)
+  local query = source:match("^[^?#]*%?([^#]*)")
+  if query and ("&" .. query):find("&list=[^&]+") and playlists.is_youtube(source) then
+    return { "yt-dlp", "--ignore-config", "--yes-playlist", "--flat-playlist", "--dump-single-json", "--", source }
+  end
+end
+
+local function youtube_playlist_tracks(output)
+  local ok, data = pcall(vim.json.decode, output or "")
+  if not ok or type(data) ~= "table" or type(data.entries) ~= "table" then
+    return
+  end
+  local items = {}
+  for _, entry in ipairs(data.entries) do
+    local id = type(entry) == "table" and entry.id
+    if type(id) == "string" and #id == 11 and id:match("^[%w_-]+$") then
+      local track = playlists.track({
+        source = "https://www.youtube.com/watch?v=" .. id,
+        title = entry.title,
+        artist = type(entry.artist) == "string" and entry.artist or entry.channel,
+      })
+      track.live = entry.live_status == "is_live" or entry.live_status == "is_upcoming" or nil
+      items[#items + 1] = track
+    end
+  end
+  return #items > 0 and items or nil
 end
 
 function M.check_stream(source, callback)
@@ -131,21 +164,27 @@ function M.check_stream(source, callback)
     callback(err)
     return
   end
-  vim.list_extend(args, { "--ao=null", "--length=1", "--", source })
+  local playlist_args = youtube_playlist_args(source)
+  args = playlist_args or vim.list_extend(args, { "--ao=null", "--length=1", "--", source })
   local ok = pcall(
     vim.system,
     args,
-    { timeout = 20000, stdout = false, stderr = false },
+    { timeout = stream_timeout, stdout = playlist_args ~= nil, stderr = false },
     vim.schedule_wrap(function(result)
-      if result.code == 0 and result.signal == 0 then
+      if result.code == 0 and result.signal == 0 and (not playlist_args or youtube_playlist_tracks(result.stdout)) then
         callback()
+      elseif playlist_args then
+        callback("Could not load tracks from that YouTube playlist.")
       else
         callback("Could not play audio from that livestream.")
       end
     end)
   )
   if not ok then
-    callback("Could not start mpv to check the livestream.")
+    callback(
+      playlist_args and "Could not start yt-dlp to check the playlist."
+        or "Could not start mpv to check the livestream."
+    )
   end
 end
 
@@ -159,12 +198,28 @@ prepare = function(request)
     failed(request, "Playback is available on macOS and Linux.")
     return
   end
-  if request.track.live then
-    local args, err = stream_args(request.track.source)
-    if args then
-      play_audio(request, vim.list_extend(args, { "--", request.track.source }))
-    else
+  local source = request.track.source
+  if uses_mpv(request.track) then
+    local args, err = stream_args(source)
+    if not args then
       failed(request, err)
+      return
+    end
+    local playlist_args = youtube_playlist_args(source)
+    if playlist_args then
+      run(request, playlist_args, function(output)
+        local items = youtube_playlist_tracks(output)
+        if not items then
+          failed(request, "Could not load tracks from that YouTube playlist.")
+          return
+        end
+        local expanded = vim.list_extend(vim.list_slice(tracks, 1, index - 1), items)
+        tracks = vim.list_extend(expanded, tracks, index + 1)
+        request.track = items[1]
+        prepare(request)
+      end, stream_timeout)
+    else
+      play_audio(request, vim.list_extend(args, { "--", source }))
     end
     return
   end
@@ -178,7 +233,6 @@ prepare = function(request)
     return
   end
 
-  local source = request.track.source
   if not source:match("^https?://") then
     local stat = uv.fs_stat(source)
     if stat and stat.type == "file" then
