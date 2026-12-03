@@ -29,7 +29,7 @@ Open `:Lofi`, type to filter the playlists, and press Enter to play one. Call `s
 | `:Lofi stop` | Stop playback or cancel the pending download. |
 | `:Lofi next` or `:Lofi skip` | Play the next track. |
 | `:Lofi prev` | Play the previous track. |
-| `:Lofi now` | Show the current song and artist again, even while paused. |
+| `:Lofi now` | Show the current song or YouTube stream details again, even while paused. |
 | `:Lofi add` | Create and save a playlist. |
 | `:Lofi remove` | Select a saved playlist in Telescope and press Enter to delete it. |
 
@@ -45,7 +45,7 @@ Paste a YouTube playlist link or a watch link that includes `list=` into `:Lofi 
 
 ### Livestreams
 
-Paste a YouTube livestream URL into `:Lofi add`, for example `https://www.youtube.com/@claude/live` for Claude FM. For other HTTP(S) feeds such as HLS or internet radio, choose **Livestream** when prompted. Lofi checks that the stream plays audio, then saves the playlist automatically. If the check fails, enter the source again. Open `:Lofi` to play the saved playlist. Live entries play audio only and skip song notifications.
+Paste a YouTube livestream URL into `:Lofi add`, for example `https://www.youtube.com/@claude/live` for Claude FM. For other HTTP(S) feeds such as HLS or internet radio, choose **Livestream** when prompted. Lofi checks that the stream plays audio, then saves the playlist automatically. If the check fails, enter the source again. Open `:Lofi` to play the saved playlist. Live entries play audio only. The Now Playing toast shows the YouTube stream title and channel when available.
 
 Livestreams and YouTube links require [mpv](https://mpv.io/installation/) on your `PATH`. YouTube also requires [yt-dlp and its YouTube dependencies](https://github.com/yt-dlp/yt-dlp/wiki/EJS), including a JavaScript runtime such as Deno. For example, on macOS with Homebrew, run `brew install mpv yt-dlp deno`.
 

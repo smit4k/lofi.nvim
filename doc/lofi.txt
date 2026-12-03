@@ -9,7 +9,7 @@ COMMANDS                                                        *lofi-commands*
 :Lofi next        Play the next track.
 :Lofi skip        Alias for :Lofi next.
 :Lofi prev        Play the previous track.
-:Lofi now         Show the current song and artist again, even while paused.
+:Lofi now         Show the current song or YouTube stream details again.
 :Lofi add         Create a playlist from local paths or HTTP(S) URLs.
 :Lofi remove      Press Enter on a saved playlist in Telescope to delete it.
 
@@ -32,7 +32,8 @@ such as HLS or internet radio, choose Livestream when prompted. The playlist
 saves automatically after Lofi checks for playable audio. If the check fails,
 enter the source again. In setup(), set live = true on tracks with other
 stream URLs. YouTube URLs are recognized automatically. Livestreams play
-audio only and skip song notifications.
+audio only. The Now Playing toast shows the YouTube stream title and channel
+when available. Use :Lofi now to show it again, even while paused.
 
 CONFIGURATION                                              *lofi-configuration*
 

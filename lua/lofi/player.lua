@@ -23,7 +23,7 @@ end
 local function show_notice(request)
   stop_notice(request)
   request.notified = true
-  request.stop_notice = notice.now_playing(request.track)
+  request.stop_notice = notice.now_playing(request.stream_info or request.track)
 end
 
 local function uses_mpv(track)
@@ -76,11 +76,11 @@ local function failed(request, message)
   end)
 end
 
-local function run(request, args, done, timeout)
+local function run(request, args, done, timeout, on_stdout)
   local ok, process = pcall(
     vim.system,
     args,
-    { text = true, stdout = uses_mpv(request.track), timeout = timeout },
+    { text = true, stdout = on_stdout or uses_mpv(request.track), timeout = timeout },
     vim.schedule_wrap(function(result)
       job = nil
       if current ~= request then
@@ -90,7 +90,7 @@ local function run(request, args, done, timeout)
       elseif result.code == 0 and result.signal == 0 then
         done(result.stdout)
       else
-        local stdout = vim.trim(result.stdout or ""):match("^[^\r\n]+")
+        local stdout = vim.trim(result.stdout or request.mpv_error or ""):match("^[^\r\n]+")
         local stderr = vim.trim(result.stderr or ""):match("^[^\r\n]+")
         failed(request, stdout or stderr or ("%s exited with code %d."):format(args[1], result.code))
       end
@@ -105,11 +105,41 @@ local function run(request, args, done, timeout)
   return process
 end
 
-local function play_audio(request, args)
+local function stream_output(request)
+  local pending = ""
+  return vim.schedule_wrap(function(_, chunk)
+    if current ~= request then
+      return
+    end
+    local lines = vim.split(pending .. (chunk or "\n"), "\n", { plain = true })
+    pending = table.remove(lines)
+    for _, line in ipairs(lines) do
+      local json = line:match("^LOFI_METADATA (.+)$")
+      if json then
+        local ok, info = pcall(vim.json.decode, json)
+        if ok and type(info) == "table" and type(info.title) == "string" and type(info.artist) == "string" then
+          local track = request.track
+          request.stream_info = playlists.track({
+            source = track.source,
+            title = vim.trim(info.title) ~= "" and info.title or track.title,
+            artist = vim.trim(info.artist) ~= "" and info.artist or track.artist,
+          })
+          if not request.paused and not request.notified and not request.playback:is_closing() then
+            show_notice(request)
+          end
+        end
+      elseif not request.mpv_error and vim.trim(line) ~= "" then
+        request.mpv_error = line
+      end
+    end
+  end)
+end
+
+local function play_audio(request, args, on_stdout)
   local playback = run(request, args, function()
     failures = 0
     advance(1)
-  end)
+  end, nil, on_stdout)
   request.playback = playback
   if not playback or request.track.live then
     return
@@ -225,7 +255,15 @@ prepare = function(request)
         prepare(request)
       end, stream_timeout)
     else
-      play_audio(request, vim.list_extend(args, { "--", source }))
+      local on_stdout
+      if request.track.live and playlists.is_youtube(source) then
+        local script = vim.api.nvim_get_runtime_file("lua/lofi/mpv_metadata.lua", false)[1]
+        if script then
+          args[#args + 1] = "--script=" .. script
+          on_stdout = stream_output(request)
+        end
+      end
+      play_audio(request, vim.list_extend(args, { "--", source }), on_stdout)
     end
     return
   end
@@ -341,8 +379,8 @@ function M.now()
   local playback = current and current.playback
   if not playback or playback:is_closing() then
     vim.notify("No song is playing.", vim.log.levels.INFO, { title = "Lofi" })
-  elseif current.track.live then
-    vim.notify("Song details are unavailable for livestreams.", vim.log.levels.INFO, { title = "Lofi" })
+  elseif current.track.live and not current.stream_info then
+    vim.notify("Livestream details are unavailable.", vim.log.levels.INFO, { title = "Lofi" })
   else
     show_notice(current)
   end

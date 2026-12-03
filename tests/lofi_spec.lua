@@ -110,8 +110,8 @@ describe("lofi.nvim", function()
       jobs[pid]:kill(signal)
       return true
     end
-    vim.system = function(args, _, callback)
-      local job = { args = args, pid = #jobs + 1, signals = {} }
+    vim.system = function(args, opts, callback)
+      local job = { args = args, pid = #jobs + 1, signals = {}, stdout = opts.stdout }
       function job:is_closing()
         return self.exited
       end
@@ -412,7 +412,7 @@ describe("lofi.nvim", function()
     assert.equals(source, require("lofi.playlists").load({}).Album[1].source)
   end)
 
-  it("controls audio-only playback for configured livestreams", function()
+  it("controls audio-only livestreams and shows the YouTube title and channel", function()
     local youtube = "https://www.youtube.com/@claude/live"
     local radio = "https://radio.example.test/live.m3u8?station=lofi"
     vim.fn.executable = function(name)
@@ -424,19 +424,26 @@ describe("lofi.nvim", function()
     assert.equals("mpv", stream.args[1])
     assert(vim.tbl_contains(stream.args, "--no-video"))
     assert.equals(youtube, stream.args[#stream.args])
-    vim.wait(150)
     assert.same({}, messages)
+    stream.stdout(nil, 'LOFI_METADATA {"title":"Music to Study To",')
+    stream.stdout(nil, '"artist":"Claude FM"}\n')
+    assert(vim.wait(1000, function()
+      return messages[1] == "Music to Study To - Claude FM"
+    end))
     vim.cmd("Lofi now")
-    assert.equals("Song details are unavailable for livestreams.", messages[1])
+    assert.equals("Music to Study To - Claude FM", messages[2])
 
     vim.cmd("Lofi pause")
     vim.cmd("Lofi play")
     vim.cmd("Lofi next")
     assert.same({ "sigstop", "sigcont", "sigterm" }, stream.signals)
+    stream.stdout(nil, 'LOFI_METADATA {"title":"Stale stream","artist":"Claude FM"}\n')
     stream:finish(4)
     wait_for_jobs(2)
     assert.equals("mpv", jobs[2].args[1])
     assert.equals(radio, jobs[2].args[#jobs[2].args])
+    vim.cmd("Lofi now")
+    assert.equals("Livestream details are unavailable.", messages[3])
     vim.cmd("Lofi pause")
     vim.cmd("Lofi stop")
     assert.same({ "sigstop", "sigterm", "sigcont" }, jobs[2].signals)
