@@ -37,15 +37,37 @@ function M.setup(opts)
 end
 
 function M.pick()
+  local ok, pickers = pcall(require, "telescope.pickers")
+  if not ok then
+    vim.notify("The playlist picker needs telescope.nvim and plenary.nvim.", vim.log.levels.WARN, { title = "Lofi" })
+    return
+  end
+
   manual = true
   local choices = playlists.load(configured)
   local names = vim.tbl_keys(choices)
   table.sort(names)
-  vim.ui.select(names, { prompt = "Lofi playlist" }, function(name)
-    if name then
-      player.play(choices[name])
-    end
-  end)
+
+  local actions = require("telescope.actions")
+  local action_state = require("telescope.actions.state")
+  local opts = { previewer = false }
+  pickers
+    .new(opts, {
+      prompt_title = "Lofi playlists",
+      finder = require("telescope.finders").new_table({ results = names }),
+      sorter = require("telescope.config").values.generic_sorter(opts),
+      attach_mappings = function(prompt_bufnr)
+        require("telescope.actions.set").select:replace(function()
+          local entry = action_state.get_selected_entry()
+          if entry then
+            actions.close(prompt_bufnr)
+            player.play(choices[entry.value])
+          end
+        end)
+        return true
+      end,
+    })
+    :find()
 end
 
 function M.play()

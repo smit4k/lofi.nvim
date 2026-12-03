@@ -6,13 +6,24 @@ Play lofi music in the background while you edit in Neovim. Pick a playlist, con
 
 Use Neovim 0.10 or later. macOS uses the included `afplay`. Linux needs a running PipeWire session and `pw-play` with MP3 support. Direct audio URLs, including the bundled tracks, need `curl`. Install [nvim-notify](https://github.com/rcarriga/nvim-notify) for the animated popup. With Neovim's notifier, you still get the song and artist.
 
-Add the repository with your plugin manager. Open `:Lofi` to pick a playlist. Call `setup()` if you want autoplay or playlists in your Lua configuration.
+Add the repository with your plugin manager. The playlist picker uses [telescope.nvim](https://github.com/nvim-telescope/telescope.nvim) and its dependency [plenary.nvim](https://github.com/nvim-lua/plenary.nvim). On Neovim 0.10, use [Telescope 0.1.8](https://github.com/nvim-telescope/telescope.nvim/tree/0.1.8).
+
+In a lazy.nvim spec, add Telescope to your `dependencies` list alongside nvim-notify.
+
+```lua
+dependencies = {
+  { "nvim-telescope/telescope.nvim", dependencies = { "nvim-lua/plenary.nvim" } },
+  "rcarriga/nvim-notify",
+},
+```
+
+Open `:Lofi`, type to filter the playlists, and press Enter to play one. Call `setup()` if you want autoplay or playlists in your Lua configuration.
 
 ## Commands
 
 | Command | Action |
 | --- | --- |
-| `:Lofi` | Pick a playlist with your usual Neovim selector and play it from the start. |
+| `:Lofi` | Pick a playlist in Telescope and play it from the start. |
 | `:Lofi play` | Resume, restart the selected playlist after stopping, or open the picker. |
 | `:Lofi pause` | Pause playback. A pending download can finish while playback waits. |
 | `:Lofi stop` | Stop playback or cancel the pending download. |

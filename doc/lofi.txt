@@ -2,7 +2,7 @@
 
 COMMANDS                                                        *lofi-commands*
 
-:Lofi             Pick a playlist and play it from the start.
+:Lofi             Pick a playlist in Telescope and play it from the start.
 :Lofi play        Resume, restart the selected playlist, or open the picker.
 :Lofi pause       Pause playback.
 :Lofi stop        Stop playback or cancel a pending download.
@@ -33,6 +33,8 @@ REQUIREMENTS                                                  *lofi-requirements
 
 Neovim 0.10 or later. macOS uses afplay. Linux uses pw-play on a running
 PipeWire session with MP3 support. Direct audio URLs require curl.
+The picker uses telescope.nvim and plenary.nvim. Use Telescope 0.1.8 with
+Neovim 0.10.
 nvim-notify shows a brief now-playing popup with decorative bars.
 
 Bundled music by Purrple Cat (https://purrplecat.com/), licensed under CC BY

@@ -3,17 +3,29 @@ local original = {
   executable = vim.fn.executable,
   stdpath = vim.fn.stdpath,
   input = vim.ui.input,
-  select = vim.ui.select,
   system = vim.system,
   notify = vim.notify,
   kill = uv.kill,
   uname = uv.os_uname,
 }
+local telescope_modules = {
+  "telescope.pickers",
+  "telescope.finders",
+  "telescope.config",
+  "telescope.actions",
+  "telescope.actions.set",
+  "telescope.actions.state",
+}
+local original_telescope = {}
+for _, module in ipairs(telescope_modules) do
+  original_telescope[module] = package.loaded[module]
+end
 
 vim.cmd.runtime("plugin/lofi.lua")
 
 describe("lofi.nvim", function()
   local lofi, dir, first, second, jobs, messages
+  local picker_results, playlist_to_select
 
   local function wait_for_jobs(count)
     assert(vim.wait(1000, function()
@@ -22,10 +34,7 @@ describe("lofi.nvim", function()
   end
 
   local function select_playlist(name)
-    vim.ui.select = function(items, _, confirm)
-      assert(vim.tbl_contains(items, name))
-      confirm(name)
-    end
+    playlist_to_select = name
     vim.cmd.Lofi()
   end
 
@@ -39,6 +48,49 @@ describe("lofi.nvim", function()
     vim.fn.writefile({ "audio fixture" }, first)
     vim.fn.writefile({ "audio fixture" }, second)
     jobs, messages = {}, {}
+    picker_results, playlist_to_select = nil, nil
+
+    local select_entry, closed
+    package.loaded["telescope.pickers"] = {
+      new = function(opts, picker)
+        return {
+          find = function()
+            assert.is_false(opts.previewer)
+            assert.equals("Lofi playlists", picker.prompt_title)
+            picker_results = picker.finder
+            assert(picker.attach_mappings(7))
+            if playlist_to_select then
+              assert(vim.tbl_contains(picker_results, playlist_to_select))
+              select_entry()
+              assert.is_true(closed)
+            end
+          end,
+        }
+      end,
+    }
+    package.loaded["telescope.finders"] = {
+      new_table = function(opts)
+        return opts.results
+      end,
+    }
+    package.loaded["telescope.config"] = { values = { generic_sorter = vim.deepcopy } }
+    package.loaded["telescope.actions"] = {
+      close = function(bufnr)
+        assert.equals(7, bufnr)
+        closed = true
+      end,
+    }
+    package.loaded["telescope.actions.set"] =
+      { select = {
+        replace = function(_, callback)
+          select_entry = callback
+        end,
+      } }
+    package.loaded["telescope.actions.state"] = {
+      get_selected_entry = function()
+        return playlist_to_select and { value = playlist_to_select }
+      end,
+    }
 
     vim.fn.executable = function()
       return 1
@@ -80,9 +132,12 @@ describe("lofi.nvim", function()
   after_each(function()
     lofi.stop()
     vim.fn.executable, vim.fn.stdpath = original.executable, original.stdpath
-    vim.ui.input, vim.ui.select = original.input, original.select
+    vim.ui.input = original.input
     vim.system, vim.notify = original.system, original.notify
     uv.kill, uv.os_uname = original.kill, original.uname
+    for _, module in ipairs(telescope_modules) do
+      package.loaded[module] = original_telescope[module]
+    end
     vim.fn.delete(dir, "rf")
   end)
 
@@ -90,13 +145,24 @@ describe("lofi.nvim", function()
     lofi.setup()
     enter()
     assert.same({}, jobs)
-    vim.ui.select = function(names, _, confirm)
-      assert.same({ "City Nights", "Sleep Tight", "Tranquil Trails" }, names)
-      confirm(nil)
-    end
     vim.cmd("Lofi play")
+    assert.same({ "City Nights", "Sleep Tight", "Tranquil Trails" }, picker_results)
     assert.same({}, jobs)
     assert.same({ "pause", "play", "prev" }, vim.fn.getcompletion("Lofi p", "cmdline"))
+  end)
+
+  it("explains how to enable the picker when Telescope is unavailable", function()
+    local module = "telescope.pickers"
+    local preload = package.preload[module]
+    package.loaded[module] = nil
+    package.preload[module] = function()
+      error("missing dependency")
+    end
+    local ok = pcall(vim.cmd.Lofi)
+    package.preload[module] = preload
+    assert.is_true(ok)
+    assert.matches("needs telescope.nvim and plenary.nvim", messages[1], 1, true)
+    assert.same({}, jobs)
   end)
 
   it("autoplays a named playlist once through the Linux backend", function()
