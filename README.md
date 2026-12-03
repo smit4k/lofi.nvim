@@ -27,7 +27,7 @@ Open `:Lofi`, type to filter the playlists, and press Enter to play one. Call `s
 | `:Lofi play` | Resume, restart the selected playlist after stopping, or open the picker. |
 | `:Lofi pause` | Pause playback. A pending download can finish while playback waits. |
 | `:Lofi stop` | Stop playback or cancel the pending download. |
-| `:Lofi next` | Play the next track. |
+| `:Lofi next` or `:Lofi skip` | Play the next track. |
 | `:Lofi prev` | Play the previous track. |
 | `:Lofi add` | Create and save a playlist. |
 | `:Lofi remove` | Select a saved playlist in Telescope and press Enter to delete it. |

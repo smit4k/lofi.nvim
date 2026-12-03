@@ -3,13 +3,14 @@ if vim.g.loaded_lofi == 1 then
 end
 vim.g.loaded_lofi = 1
 
-local actions = { "add", "next", "pause", "play", "prev", "remove", "stop" }
+local actions = { "add", "next", "pause", "play", "prev", "remove", "skip", "stop" }
 vim.api.nvim_create_user_command("Lofi", function(command)
   local lofi = require("lofi")
   if command.args == "" then
     lofi.pick()
   elseif vim.tbl_contains(actions, command.args) then
-    lofi[command.args]()
+    local action = command.args == "skip" and "next" or command.args
+    lofi[action]()
   else
     vim.notify("Unknown Lofi command: " .. command.args, vim.log.levels.WARN, { title = "Lofi" })
   end
