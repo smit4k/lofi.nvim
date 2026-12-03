@@ -30,6 +30,7 @@ Open `:Lofi`, type to filter the playlists, and press Enter to play one. Call `s
 | `:Lofi next` | Play the next track. |
 | `:Lofi prev` | Play the previous track. |
 | `:Lofi add` | Create and save a playlist. |
+| `:Lofi remove` | Select a saved playlist in Telescope and press Enter to delete it. |
 
 Playlists play in order and wrap at the end. The now-playing bars are a short decorative animation. Direct audio files are downloaded one track at a time, with a 60-second timeout and a 64 MiB limit. Local formats depend on your system player.
 

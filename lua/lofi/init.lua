@@ -36,15 +36,13 @@ function M.setup(opts)
   end
 end
 
-function M.pick()
+local function pick_playlist(title, choices, on_select)
   local ok, pickers = pcall(require, "telescope.pickers")
   if not ok then
     vim.notify("The playlist picker needs telescope.nvim and plenary.nvim.", vim.log.levels.WARN, { title = "Lofi" })
     return
   end
 
-  manual = true
-  local choices = playlists.load(configured)
   local names = vim.tbl_keys(choices)
   table.sort(names)
 
@@ -53,7 +51,7 @@ function M.pick()
   local opts = { previewer = false }
   pickers
     .new(opts, {
-      prompt_title = "Lofi playlists",
+      prompt_title = title,
       finder = require("telescope.finders").new_table({ results = names }),
       sorter = require("telescope.config").values.generic_sorter(opts),
       attach_mappings = function(prompt_bufnr)
@@ -61,13 +59,40 @@ function M.pick()
           local entry = action_state.get_selected_entry()
           if entry then
             actions.close(prompt_bufnr)
-            player.play(choices[entry.value])
+            on_select(entry.value)
           end
         end)
         return true
       end,
     })
     :find()
+  return true
+end
+
+function M.pick()
+  local choices = playlists.load(configured)
+  if pick_playlist("Lofi playlists", choices, function(name)
+    player.play(choices[name])
+  end) then
+    manual = true
+  end
+end
+
+function M.remove()
+  local _, saved_paths = playlists.load(configured)
+  if not next(saved_paths) then
+    vim.notify("No saved playlists to remove.", vim.log.levels.INFO, { title = "Lofi" })
+    return
+  end
+
+  pick_playlist("Remove Lofi playlist", saved_paths, function(name)
+    local removed, err = playlists.remove(name, configured)
+    if removed then
+      vim.notify("Removed playlist " .. name, vim.log.levels.INFO, { title = "Lofi" })
+    else
+      vim.notify("Could not remove playlist: " .. tostring(err), vim.log.levels.ERROR, { title = "Lofi" })
+    end
+  end)
 end
 
 function M.play()

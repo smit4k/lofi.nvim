@@ -26,7 +26,7 @@ vim.cmd.runtime("plugin/lofi.lua")
 
 describe("lofi.nvim", function()
   local lofi, dir, first, second, jobs, messages
-  local picker_results, playlist_to_select
+  local picker_title, picker_results, playlist_to_select
 
   local function wait_for_jobs(count)
     assert(vim.wait(1000, function()
@@ -49,7 +49,7 @@ describe("lofi.nvim", function()
     vim.fn.writefile({ "audio fixture" }, first)
     vim.fn.writefile({ "audio fixture" }, second)
     jobs, messages = {}, {}
-    picker_results, playlist_to_select = nil, nil
+    picker_title, picker_results, playlist_to_select = nil, nil, nil
 
     local select_entry, closed
     package.loaded["telescope.pickers"] = {
@@ -57,7 +57,8 @@ describe("lofi.nvim", function()
         return {
           find = function()
             assert.is_false(opts.previewer)
-            assert.equals("Lofi playlists", picker.prompt_title)
+            closed = false
+            picker_title = picker.prompt_title
             picker_results = picker.finder
             assert(picker.attach_mappings(7))
             if playlist_to_select then
@@ -147,9 +148,11 @@ describe("lofi.nvim", function()
     enter()
     assert.same({}, jobs)
     vim.cmd("Lofi play")
+    assert.equals("Lofi playlists", picker_title)
     assert.same({ "City Nights", "Sleep Tight", "Tranquil Trails" }, picker_results)
     assert.same({}, jobs)
     assert.same({ "pause", "play", "prev" }, vim.fn.getcompletion("Lofi p", "cmdline"))
+    assert.same({ "remove" }, vim.fn.getcompletion("Lofi r", "cmdline"))
   end)
 
   it("explains how to enable the picker when Telescope is unavailable", function()
@@ -225,6 +228,42 @@ describe("lofi.nvim", function()
     end))
     vim.wait(10)
     assert.equals(0, vim.fn.isdirectory(dir .. "/lofi"))
+  end)
+
+  it("removes a saved playlist when selected in the picker", function()
+    local storage = require("lofi.playlists")
+    local local_tracks = { { source = first } }
+    local custom = { Configured = local_tracks }
+    local configured = storage.configure(custom)
+    local name = "Evening / jazz"
+    assert(storage.save(name, local_tracks, configured))
+    assert(storage.save("Morning", local_tracks, configured))
+    lofi.setup({ playlists = custom })
+
+    vim.ui.select = function()
+      error("Unexpected confirmation prompt")
+    end
+    vim.cmd("Lofi remove")
+    assert.equals("Remove Lofi playlist", picker_title)
+    assert.same({ name, "Morning" }, picker_results)
+    assert(storage.load(configured)[name])
+    assert.same({}, messages)
+
+    playlist_to_select = name
+    vim.cmd("Lofi remove")
+    assert.same({ "Removed playlist " .. name }, messages)
+    assert.is_nil(storage.load(configured)[name])
+    assert.same({}, jobs)
+
+    playlist_to_select = nil
+    vim.cmd.Lofi()
+    assert.same({ "City Nights", "Configured", "Morning", "Sleep Tight", "Tranquil Trails" }, picker_results)
+  end)
+
+  it("reports when there are no saved playlists to remove", function()
+    vim.cmd("Lofi remove")
+    assert.same({ "No saved playlists to remove." }, messages)
+    assert.is_nil(picker_results)
   end)
 
   it("saves YouTube and direct livestreams and controls audio-only playback", function()

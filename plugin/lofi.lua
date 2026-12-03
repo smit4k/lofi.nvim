@@ -3,7 +3,7 @@ if vim.g.loaded_lofi == 1 then
 end
 vim.g.loaded_lofi = 1
 
-local actions = { "add", "next", "pause", "play", "prev", "stop" }
+local actions = { "add", "next", "pause", "play", "prev", "remove", "stop" }
 vim.api.nvim_create_user_command("Lofi", function(command)
   local lofi = require("lofi")
   if command.args == "" then
@@ -15,7 +15,7 @@ vim.api.nvim_create_user_command("Lofi", function(command)
   end
 end, {
   nargs = "?",
-  desc = "Pick a lofi playlist or control playback",
+  desc = "Manage lofi playlists or control playback",
   complete = function(prefix)
     return vim.tbl_filter(function(action)
       return vim.startswith(action, prefix)

@@ -121,22 +121,28 @@ end
 
 function M.load(configured)
   local playlists = vim.tbl_extend("keep", configured, {})
+  local saved_paths = {}
   local dir = directory()
   local entries = uv.fs_scandir(dir)
   if not entries then
-    return playlists
+    return playlists, saved_paths
   end
   while true do
     local filename, kind = uv.fs_scandir_next(entries)
     if not filename then
-      return playlists
+      return playlists, saved_paths
     end
     if kind == "file" and filename:match("^%x+%.json$") then
+      local path = dir .. "/" .. filename
       local ok, saved = pcall(function()
-        return vim.json.decode(table.concat(vim.fn.readfile(dir .. "/" .. filename), "\n"))
+        return vim.json.decode(table.concat(vim.fn.readfile(path), "\n"))
       end)
       if ok and type(saved) == "table" and M.valid_name(saved.name) and not playlists[saved.name] then
-        playlists[saved.name] = read_tracks(saved.tracks)
+        local tracks = read_tracks(saved.tracks)
+        if tracks then
+          playlists[saved.name] = tracks
+          saved_paths[saved.name] = path
+        end
       end
     end
   end
@@ -169,6 +175,15 @@ function M.save(name, tracks, configured)
   end
   uv.fs_unlink(temp)
   return saved, err
+end
+
+function M.remove(name, configured)
+  local _, saved_paths = M.load(configured)
+  local path = saved_paths[name]
+  if not path then
+    return nil, "No saved playlist named " .. name .. "."
+  end
+  return uv.fs_unlink(path)
 end
 
 return M

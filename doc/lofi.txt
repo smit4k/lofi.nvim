@@ -9,6 +9,7 @@ COMMANDS                                                        *lofi-commands*
 :Lofi next        Play the next track.
 :Lofi prev        Play the previous track.
 :Lofi add         Create a playlist from local paths or HTTP(S) URLs.
+:Lofi remove      Press Enter on a saved playlist in Telescope to delete it.
 
 Enter a blank source after the last track to save. Song titles and artists are
 optional. Playlists run in order and wrap at the end.
