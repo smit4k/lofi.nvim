@@ -118,8 +118,10 @@ function M.prev()
 end
 
 function M.add()
-  local function warn(message)
-    vim.notify(message, vim.log.levels.WARN, { title = "Lofi" })
+  local ok, notifier = pcall(require, "notify")
+  notifier = ok and notifier or vim.notify
+  local function notify(message, level)
+    notifier(message, level, { title = "Lofi" })
   end
 
   vim.ui.input({ prompt = "Playlist name: " }, function(name)
@@ -128,16 +130,28 @@ function M.add()
     end
     name = vim.trim(name)
     if not playlists.valid_name(name) then
-      warn("Enter a valid playlist name.")
+      notify("Enter a valid playlist name.", vim.log.levels.ERROR)
       return
     end
     if playlists.load(configured)[name] then
-      warn("A playlist named " .. name .. " already exists.")
+      notify("A playlist named " .. name .. " already exists.", vim.log.levels.ERROR)
       return
     end
 
     local tracks = {}
+    local function save()
+      local saved, err = playlists.save(name, tracks, configured)
+      if saved then
+        notify("Saved playlist " .. name, vim.log.levels.INFO)
+      else
+        notify("Could not save playlist: " .. tostring(err), vim.log.levels.ERROR)
+      end
+    end
     local function prompt_track()
+      local function retry(message)
+        notify(message .. " Enter the source again.", vim.log.levels.ERROR)
+        vim.schedule(prompt_track)
+      end
       local prompt = #tracks == 0 and "Audio path or URL: " or "Audio path or URL (blank to save): "
       vim.ui.input({ prompt = prompt }, function(source)
         if source == nil then
@@ -145,37 +159,38 @@ function M.add()
         end
         if vim.trim(source) == "" then
           if #tracks == 0 then
-            warn("Add at least one track.")
-            vim.schedule(prompt_track)
-            return
-          end
-          local saved, err = playlists.save(name, tracks, configured)
-          if saved then
-            vim.notify("Saved playlist " .. name, vim.log.levels.INFO, { title = "Lofi" })
+            retry("Add at least one track.")
           else
-            warn("Could not save playlist: " .. tostring(err))
+            save()
           end
           return
         end
 
         local track, err = playlists.track({ source = source })
         if not track then
-          warn(err)
-          vim.schedule(prompt_track)
+          retry(err)
           return
         end
-        local function add_track(entry)
-          local item, track_err = playlists.track(entry)
-          if item then
-            tracks[#tracks + 1] = item
-          else
-            warn(track_err)
-          end
-          vim.schedule(prompt_track)
+        local remote = track.source:match("^https?://")
+        if not remote and vim.fn.filereadable(track.source) == 0 then
+          retry("The source must be an HTTP(S) URL or a readable audio file.")
+          return
         end
         local function add_source(kind)
           if kind == "Livestream" then
-            add_track({ source = track.source, title = name, live = true })
+            local live, live_err = playlists.track({ source = track.source, title = name, live = true })
+            if not live then
+              retry(live_err)
+              return
+            end
+            player.check_stream(live.source, function(check_err)
+              if check_err then
+                retry(check_err)
+                return
+              end
+              tracks[#tracks + 1] = live
+              save()
+            end)
             return
           end
           if kind ~= "Audio file" then
@@ -189,14 +204,15 @@ function M.add()
               if artist == nil then
                 return
               end
-              add_track({ source = track.source, title = title, artist = artist })
+              tracks[#tracks + 1] = playlists.track({ source = track.source, title = title, artist = artist })
+              vim.schedule(prompt_track)
             end)
           end)
         end
 
         if track.live then
           add_source("Livestream")
-        elseif track.source:match("^https?://") then
+        elseif remote then
           vim.ui.select({ "Audio file", "Livestream" }, { prompt = "URL type" }, add_source)
         else
           add_source("Audio file")

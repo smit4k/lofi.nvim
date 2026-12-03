@@ -266,34 +266,85 @@ describe("lofi.nvim", function()
     assert.is_nil(picker_results)
   end)
 
-  it("saves YouTube and direct livestreams and controls audio-only playback", function()
+  it("checks a livestream, retries invalid sources, and saves without a blank prompt", function()
+    local invalid = "https://www.youtube.com/watch?v=unavailable"
     local youtube = "https://www.youtube.com/@claude/live"
-    local radio = "https://radio.example.test/live.m3u8?station=lofi"
-    local answers = { "Radio", youtube, radio, "" }
+    local answers = { "Claude FM", "not a link", invalid, youtube }
     vim.ui.input = function(_, confirm)
+      assert(#answers > 0, "Unexpected extra input prompt")
+      confirm(table.remove(answers, 1))
+    end
+    local notices = {}
+    local original_notify = package.loaded.notify
+    package.loaded.notify = function(message, level)
+      notices[#notices + 1] = { message, level }
+    end
+    local ok, err = pcall(vim.cmd, "Lofi add")
+    package.loaded.notify = original_notify
+    assert(ok, err)
+
+    wait_for_jobs(1)
+    assert.same(
+      { "The source must be an HTTP(S) URL or a readable audio file. Enter the source again.", vim.log.levels.ERROR },
+      notices[1]
+    )
+    assert.equals(invalid, jobs[1].args[#jobs[1].args])
+    assert(vim.tbl_contains(jobs[1].args, "--ao=null"))
+    jobs[1]:finish(2)
+
+    wait_for_jobs(2)
+    assert.same(
+      { "Could not play audio from that livestream. Enter the source again.", vim.log.levels.ERROR },
+      notices[2]
+    )
+    assert.equals(0, vim.fn.isdirectory(dir .. "/lofi"))
+    assert.equals(youtube, jobs[2].args[#jobs[2].args])
+    jobs[2]:finish()
+    assert(vim.wait(1000, function()
+      return #notices == 3
+    end))
+    assert.same({ "Saved playlist Claude FM", vim.log.levels.INFO }, notices[3])
+    select_playlist("Claude FM")
+    assert.equals(youtube, jobs[3].args[#jobs[3].args])
+    assert.is_false(vim.tbl_contains(jobs[3].args, "--ao=null"))
+  end)
+
+  it("saves direct livestreams after choosing Livestream", function()
+    local radio = "https://radio.example.test/live.m3u8?station=lofi"
+    local answers = { "Radio", radio }
+    vim.ui.input = function(_, confirm)
+      assert(#answers > 0, "Unexpected extra input prompt")
       confirm(table.remove(answers, 1))
     end
     vim.ui.select = function(choices, _, confirm)
       assert.same({ "Audio file", "Livestream" }, choices)
-      assert.equals(1, #answers)
       confirm("Livestream")
     end
-    vim.fn.executable = function(name)
-      return (name == "mpv" or name == "yt-dlp") and 1 or 0
-    end
     vim.cmd("Lofi add")
+    wait_for_jobs(1)
+    assert.equals(radio, jobs[1].args[#jobs[1].args])
+    jobs[1]:finish()
     assert(vim.wait(1000, function()
       return messages[1] == "Saved playlist Radio"
     end))
+    select_playlist("Radio")
+    assert.equals(radio, jobs[2].args[#jobs[2].args])
+  end)
 
-    lofi.setup()
+  it("controls audio-only playback for configured livestreams", function()
+    local youtube = "https://www.youtube.com/@claude/live"
+    local radio = "https://radio.example.test/live.m3u8?station=lofi"
+    vim.fn.executable = function(name)
+      return (name == "mpv" or name == "yt-dlp") and 1 or 0
+    end
+    lofi.setup({ playlists = { Radio = { { source = youtube }, { source = radio, live = true } } } })
     select_playlist("Radio")
     local stream = jobs[1]
     assert.equals("mpv", stream.args[1])
     assert(vim.tbl_contains(stream.args, "--no-video"))
     assert.equals(youtube, stream.args[#stream.args])
     vim.wait(150)
-    assert.same({ "Saved playlist Radio" }, messages)
+    assert.same({}, messages)
 
     vim.cmd("Lofi pause")
     vim.cmd("Lofi play")

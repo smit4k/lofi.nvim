@@ -11,16 +11,19 @@ COMMANDS                                                        *lofi-commands*
 :Lofi add         Create a playlist from local paths or HTTP(S) URLs.
 :Lofi remove      Press Enter on a saved playlist in Telescope to delete it.
 
-Enter a blank source after the last track to save. Song titles and artists are
-optional. Playlists run in order and wrap at the end.
+For playlists of audio files, enter a blank source after the last track to
+save. Song titles and artists are optional. Playlists run in order and wrap
+at the end.
 
 LIVESTREAMS                                                 *lofi-livestreams*
 
 Paste a YouTube livestream URL into :Lofi add. For example, use
 https://www.youtube.com/@claude/live for Claude FM. For other HTTP(S) feeds
-such as HLS or internet radio, choose Livestream when prompted. In setup(),
-set live = true on tracks with other stream URLs. YouTube URLs are recognized
-automatically. Livestreams play audio only and skip song notifications.
+such as HLS or internet radio, choose Livestream when prompted. The playlist
+saves automatically after Lofi checks for playable audio. If the check fails,
+enter the source again. In setup(), set live = true on tracks with other
+stream URLs. YouTube URLs are recognized automatically. Livestreams play
+audio only and skip song notifications.
 
 CONFIGURATION                                              *lofi-configuration*
 

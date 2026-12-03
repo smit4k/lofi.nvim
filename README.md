@@ -36,11 +36,11 @@ Playlists play in order and wrap at the end. The now-playing bars are a short de
 
 ## Custom playlists and autoplay
 
-Run `:Lofi add`, enter a unique name, and provide each track's local path or HTTP(S) URL. Choose **Audio file** for direct audio file URLs. The title and artist prompts are optional for songs. Enter a blank source after the last track to save. Cancel a prompt to discard the draft.
+Run `:Lofi add`, enter a unique name, and provide each track's local path or HTTP(S) URL. Choose **Audio file** for direct audio file URLs. The title and artist prompts are optional for songs. For playlists of audio files, enter a blank source after the last track to save. Cancel a prompt to discard the draft.
 
 ### Livestreams
 
-Paste a YouTube livestream URL into `:Lofi add`, for example `https://www.youtube.com/@claude/live` for Claude FM. For other HTTP(S) feeds such as HLS or internet radio, choose **Livestream** when prompted. After saving, open `:Lofi` to play the playlist. Live entries play audio only and skip song notifications.
+Paste a YouTube livestream URL into `:Lofi add`, for example `https://www.youtube.com/@claude/live` for Claude FM. For other HTTP(S) feeds such as HLS or internet radio, choose **Livestream** when prompted. Lofi checks that the stream plays audio, then saves the playlist automatically. If the check fails, enter the source again. Open `:Lofi` to play the saved playlist. Live entries play audio only and skip song notifications.
 
 Livestreams require [mpv](https://mpv.io/installation/) on your `PATH`. YouTube also requires [yt-dlp and its YouTube dependencies](https://github.com/yt-dlp/yt-dlp/wiki/EJS), including a JavaScript runtime such as Deno. For example, on macOS with Homebrew, run `brew install mpv yt-dlp deno`.
 

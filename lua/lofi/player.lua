@@ -110,23 +110,43 @@ local function play_audio(request, args)
   end, 120)
 end
 
-local function play_stream(request)
+local function stream_args(source)
   if vim.fn.executable("mpv") == 0 then
-    failed(request, "Install mpv to play livestreams.")
-    return
+    return nil, "Install mpv to play livestreams."
   end
 
-  local source = request.track.source
   local args = { "mpv", "--no-config", "--no-video", "--no-input-terminal", "--msg-level=all=error" }
   if playlists.is_youtube(source) then
     if vim.fn.executable("yt-dlp") == 0 then
-      failed(request, "Install yt-dlp to play YouTube livestreams.")
-      return
+      return nil, "Install yt-dlp to play YouTube livestreams."
     end
     args[#args + 1] = "--script-opts=ytdl_hook-try_ytdl_first=yes,ytdl_hook-ytdl_path=yt-dlp"
   end
-  vim.list_extend(args, { "--", source })
-  play_audio(request, args)
+  return args
+end
+
+function M.check_stream(source, callback)
+  local args, err = stream_args(source)
+  if not args then
+    callback(err)
+    return
+  end
+  vim.list_extend(args, { "--ao=null", "--length=1", "--", source })
+  local ok = pcall(
+    vim.system,
+    args,
+    { timeout = 20000, stdout = false, stderr = false },
+    vim.schedule_wrap(function(result)
+      if result.code == 0 and result.signal == 0 then
+        callback()
+      else
+        callback("Could not play audio from that livestream.")
+      end
+    end)
+  )
+  if not ok then
+    callback("Could not start mpv to check the livestream.")
+  end
 end
 
 prepare = function(request)
@@ -140,7 +160,12 @@ prepare = function(request)
     return
   end
   if request.track.live then
-    play_stream(request)
+    local args, err = stream_args(request.track.source)
+    if args then
+      play_audio(request, vim.list_extend(args, { "--", request.track.source }))
+    else
+      failed(request, err)
+    end
     return
   end
   local executable = platform == "Darwin" and "/usr/bin/afplay" or "pw-play"
