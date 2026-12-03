@@ -9,6 +9,7 @@ COMMANDS                                                        *lofi-commands*
 :Lofi next        Play the next track.
 :Lofi skip        Alias for :Lofi next.
 :Lofi prev        Play the previous track.
+:Lofi now         Show the current song and artist again, even while paused.
 :Lofi add         Create a playlist from local paths or HTTP(S) URLs.
 :Lofi remove      Press Enter on a saved playlist in Telescope to delete it.
 

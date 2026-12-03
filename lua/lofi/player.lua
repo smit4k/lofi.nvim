@@ -20,6 +20,12 @@ local function stop_notice(request)
   end
 end
 
+local function show_notice(request)
+  stop_notice(request)
+  request.notified = true
+  request.stop_notice = notice.now_playing(request.track)
+end
+
 local function uses_mpv(track)
   return track.live or playlists.is_youtube(track.source)
 end
@@ -109,8 +115,8 @@ local function play_audio(request, args)
     return
   end
   vim.defer_fn(function()
-    if current == request and not request.paused and not playback:is_closing() then
-      request.stop_notice = notice.now_playing(request.track)
+    if current == request and not request.paused and not request.notified and not playback:is_closing() then
+      show_notice(request)
     end
   end, 120)
 end
@@ -329,6 +335,17 @@ end
 
 function M.stop()
   activate(nil)
+end
+
+function M.now()
+  local playback = current and current.playback
+  if not playback or playback:is_closing() then
+    vim.notify("No song is playing.", vim.log.levels.INFO, { title = "Lofi" })
+  elseif current.track.live then
+    vim.notify("Song details are unavailable for livestreams.", vim.log.levels.INFO, { title = "Lofi" })
+  else
+    show_notice(current)
+  end
 end
 
 function M.skip(offset)

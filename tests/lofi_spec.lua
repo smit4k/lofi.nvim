@@ -151,8 +151,30 @@ describe("lofi.nvim", function()
     assert.equals("Lofi playlists", picker_title)
     assert.same({ "City Nights", "Sleep Tight", "Tranquil Trails" }, picker_results)
     assert.same({}, jobs)
+    assert.same({ "now" }, vim.fn.getcompletion("Lofi no", "cmdline"))
     assert.same({ "pause", "play", "prev" }, vim.fn.getcompletion("Lofi p", "cmdline"))
     assert.same({ "remove" }, vim.fn.getcompletion("Lofi r", "cmdline"))
+  end)
+
+  it("shows the current song on demand without changing playback", function()
+    lofi.setup({ playlists = { Mix = { { source = first, title = "First", artist = "Artist" } } } })
+    vim.cmd("Lofi now")
+    assert.equals("No song is playing.", messages[1])
+
+    select_playlist("Mix")
+    vim.cmd("Lofi now")
+    vim.wait(150)
+    assert.same({ "No song is playing.", "First - Artist" }, messages)
+    assert.same({}, jobs[1].signals)
+
+    vim.cmd("Lofi pause")
+    vim.cmd("Lofi now")
+    assert.equals("First - Artist", messages[3])
+    assert.same({ "sigstop" }, jobs[1].signals)
+
+    vim.cmd("Lofi stop")
+    vim.cmd("Lofi now")
+    assert.equals("No song is playing.", messages[4])
   end)
 
   it("explains how to enable the picker when Telescope is unavailable", function()
@@ -363,6 +385,9 @@ describe("lofi.nvim", function()
       end, 5),
       vim.inspect(messages)
     )
+    local count = #messages
+    vim.cmd("Lofi now")
+    assert.equals("2 AM Lucid - Dusqk", messages[count + 1])
   end)
 
   it("checks a YouTube playlist's tracks before saving its URL", function()
@@ -401,6 +426,8 @@ describe("lofi.nvim", function()
     assert.equals(youtube, stream.args[#stream.args])
     vim.wait(150)
     assert.same({}, messages)
+    vim.cmd("Lofi now")
+    assert.equals("Song details are unavailable for livestreams.", messages[1])
 
     vim.cmd("Lofi pause")
     vim.cmd("Lofi play")
@@ -479,6 +506,8 @@ describe("lofi.nvim", function()
 
   it("holds a downloaded track when paused and removes it when stopped", function()
     select_playlist("City Nights")
+    vim.cmd("Lofi now")
+    assert.equals("No song is playing.", messages[1])
     local file = jobs[1].args[#jobs[1].args - 2]
     vim.fn.writefile({ "downloaded audio" }, file)
     vim.cmd("Lofi pause")

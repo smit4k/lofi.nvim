@@ -108,6 +108,7 @@ function M.stop()
 end
 
 M.pause = player.pause
+M.now = player.now
 
 function M.next()
   player.skip(1)

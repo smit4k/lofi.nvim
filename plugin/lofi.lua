@@ -3,7 +3,7 @@ if vim.g.loaded_lofi == 1 then
 end
 vim.g.loaded_lofi = 1
 
-local actions = { "add", "next", "pause", "play", "prev", "remove", "skip", "stop" }
+local actions = { "add", "next", "now", "pause", "play", "prev", "remove", "skip", "stop" }
 vim.api.nvim_create_user_command("Lofi", function(command)
   local lofi = require("lofi")
   if command.args == "" then
