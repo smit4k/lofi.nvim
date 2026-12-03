@@ -1,0 +1,160 @@
+local uv = vim.uv
+local M = {}
+
+local function album(slug, titles, files)
+  local tracks = {}
+  for i, title in ipairs(titles) do
+    tracks[i] = {
+      title = title,
+      artist = "Purrple Cat",
+      source = ("https://purrplecat-audio.pages.dev/audio/%s/%02d-%s.mp3"):format(slug, i, files[i]),
+    }
+  end
+  return tracks
+end
+
+local bundled = {
+  ["City Nights"] = album(
+    "city-nights",
+    { "Crescent Moon", "Star Bright", "Solitude" },
+    { "crescent-moon", "star-bright", "solitude" }
+  ),
+  ["Tranquil Trails"] = album(
+    "tranquil-trails",
+    { "Serenity Now", "Under the Canopy", "Birdhouse" },
+    { "serenity-now", "under-the-canopy", "birdhouse" }
+  ),
+  ["Sleep Tight"] = album(
+    "sleep-tight",
+    { "Comfy", "Everchanging", "Still of the Night" },
+    { "comfy", "everchanging", "still-of-the-night" }
+  ),
+}
+
+local function directory()
+  return vim.fn.stdpath("data") .. "/lofi/playlists"
+end
+
+function M.valid_name(name)
+  return type(name) == "string" and name ~= "" and vim.trim(name) == name and not name:find("%c")
+end
+
+function M.track(track)
+  if type(track) ~= "table" or type(track.source) ~= "string" or vim.trim(track.source) == "" then
+    return nil, "Each track needs an audio URL or file path."
+  end
+  if track.source:find("%c") then
+    return nil, "Audio URLs and paths cannot contain control characters."
+  end
+
+  local source = track.source
+  local remote = source:match("^https?://[^/%s?#]+") ~= nil
+  if not remote and source:match("^%a[%w+.-]*://") then
+    return nil, "Use a direct HTTP(S) audio URL or a local path."
+  end
+  if not remote then
+    source = vim.fn.fnamemodify(source, ":p")
+  end
+
+  local function label(value)
+    return type(value) == "string" and vim.trim(value:gsub("%c", " ")) or ""
+  end
+
+  local title, artist = label(track.title), label(track.artist)
+  if title == "" then
+    local path = remote and (source:match("^https?://[^/?#]+(/[^?#]*)") or "") or source
+    local filename = vim.fs.basename(path) or ""
+    if remote then
+      filename = filename:gsub("%%(%x%x)", function(hex)
+        return string.char(tonumber(hex, 16))
+      end)
+    end
+    title = label(filename)
+  end
+  return {
+    source = source,
+    title = title ~= "" and title or "Untitled track",
+    artist = artist ~= "" and artist or "Unknown artist",
+  }
+end
+
+local function read_tracks(tracks)
+  if type(tracks) ~= "table" or not vim.islist(tracks) or #tracks == 0 then
+    return nil, "Expected a nonempty list of tracks."
+  end
+  local normalized = {}
+  for i, track in ipairs(tracks) do
+    local item, err = M.track(track)
+    if not item then
+      return nil, err
+    end
+    normalized[i] = item
+  end
+  return normalized
+end
+
+function M.configure(custom)
+  local playlists = vim.tbl_extend("keep", bundled, {})
+  for name, tracks in pairs(custom) do
+    assert(M.valid_name(name), "lofi.nvim: Invalid playlist name.")
+    assert(not playlists[name], "lofi.nvim: Duplicate playlist name " .. name)
+    local normalized, err = read_tracks(tracks)
+    assert(normalized, "lofi.nvim: " .. name .. ": " .. (err or ""))
+    playlists[name] = normalized
+  end
+  return playlists
+end
+
+function M.load(configured)
+  local playlists = vim.tbl_extend("keep", configured, {})
+  local dir = directory()
+  local entries = uv.fs_scandir(dir)
+  if not entries then
+    return playlists
+  end
+  while true do
+    local filename, kind = uv.fs_scandir_next(entries)
+    if not filename then
+      return playlists
+    end
+    if kind == "file" and filename:match("^%x+%.json$") then
+      local ok, saved = pcall(function()
+        return vim.json.decode(table.concat(vim.fn.readfile(dir .. "/" .. filename), "\n"))
+      end)
+      if ok and type(saved) == "table" and M.valid_name(saved.name) and not playlists[saved.name] then
+        playlists[saved.name] = read_tracks(saved.tracks)
+      end
+    end
+  end
+end
+
+function M.save(name, tracks, configured)
+  if M.load(configured)[name] then
+    return nil, "A playlist named " .. name .. " already exists."
+  end
+
+  local dir = directory()
+  local ok, err = pcall(vim.fn.mkdir, dir, "p", tonumber("700", 8))
+  if not ok then
+    return nil, err
+  end
+  local payload = vim.json.encode({ name = name, tracks = tracks })
+  local fd, temp = uv.fs_mkstemp(dir .. "/.lofi-XXXXXX")
+  if not fd then
+    return nil, temp
+  end
+  local bytes, write_err = uv.fs_write(fd, payload, 0)
+  local closed, close_err = uv.fs_close(fd)
+  local saved
+  if bytes == #payload and closed then
+    local path = dir .. "/" .. vim.fn.sha256(name) .. ".json"
+    -- Publish the complete file without overwriting a simultaneous save.
+    saved, err = uv.fs_link(temp, path)
+  else
+    err = write_err or close_err or "Incomplete playlist write."
+  end
+  uv.fs_unlink(temp)
+  return saved, err
+end
+
+return M

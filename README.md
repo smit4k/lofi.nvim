@@ -1,0 +1,51 @@
+# lofi.nvim
+
+Play lofi music in the background while you edit in Neovim. Pick a playlist, control playback with `:Lofi`, and see the artist, song, and animated bars when a new track starts.
+
+## Installation
+
+Use Neovim 0.10 or later. macOS uses the included `afplay`. Linux needs a running PipeWire session and `pw-play` with MP3 support. Direct audio URLs, including the bundled tracks, need `curl`. Install [nvim-notify](https://github.com/rcarriga/nvim-notify) for the animated popup. With Neovim's notifier, you still get the song and artist.
+
+Add the repository with your plugin manager. Open `:Lofi` to pick a playlist. Call `setup()` if you want autoplay or playlists in your Lua configuration.
+
+## Commands
+
+| Command | Action |
+| --- | --- |
+| `:Lofi` | Pick a playlist with your usual Neovim selector and play it from the start. |
+| `:Lofi play` | Resume, restart the selected playlist after stopping, or open the picker. |
+| `:Lofi pause` | Pause playback. A pending download can finish while playback waits. |
+| `:Lofi stop` | Stop playback or cancel the pending download. |
+| `:Lofi next` | Play the next track. |
+| `:Lofi prev` | Play the previous track. |
+| `:Lofi add` | Create and save a playlist. |
+
+Playlists play in order and wrap at the end. The now-playing bars are a short decorative animation. Remote audio is downloaded one track at a time, with a 60-second timeout and a 64 MiB limit. Local formats depend on your system player.
+
+## Custom playlists and autoplay
+
+Run `:Lofi add`, enter a unique name, and provide each track's local path or direct HTTP(S) audio URL. The title and artist prompts are optional. Enter a blank source after the last track to save. Cancel a prompt to discard the draft.
+
+Playlists created in Neovim are stored under `stdpath("data")/lofi/playlists`. You can also define them in your Lua configuration. Configured playlists take precedence over saved playlists with the same name. Relative file paths are resolved when entered or configured.
+
+```lua
+require("lofi").setup({
+  autoplay = false,
+  playlists = {
+    ["My mixes"] = {
+      { source = "~/Music/lofi/late-night.mp3", title = "Late Night", artist = "My favorite artist" },
+      { source = "~/Music/lofi/morning.wav" },
+    },
+  },
+})
+```
+
+Set `autoplay = true` for City Nights or `autoplay = "My mixes"` for a named playlist. With autoplay off, playback starts when you choose a playlist.
+
+## Music credits
+
+Music by [Purrple Cat](https://purrplecat.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+- [City Nights](https://freelofi.com/albums/city-nights/). Crescent Moon, Star Bright, Solitude.
+- [Sleep Tight](https://www.freelofi.com/albums/sleep-tight/). Comfy, Everchanging, Still of the Night.
+- [Tranquil Trails](https://www.freelofi.com/albums/tranquil-trails/). Serenity Now, Under the Canopy, Birdhouse.

@@ -1,0 +1,142 @@
+local playlists = require("lofi.playlists")
+local player = require("lofi.player")
+local M = {}
+
+local configured = playlists.configure({})
+local autoplay = false
+local started, manual
+
+local function start_autoplay()
+  if not autoplay or started or manual then
+    return
+  end
+  started = true
+  local name = autoplay == true and "City Nights" or autoplay
+  local tracks = playlists.load(configured)[name]
+  if tracks then
+    player.play(tracks)
+  else
+    vim.notify("Unknown autoplay playlist: " .. name, vim.log.levels.WARN, { title = "Lofi" })
+  end
+end
+
+function M.setup(opts)
+  opts = opts or {}
+  local mode = opts.autoplay
+  assert(mode == nil or type(mode) == "boolean" or playlists.valid_name(mode), "lofi.nvim: Invalid autoplay option.")
+  configured = playlists.configure(opts.playlists or {})
+  autoplay = mode
+  local group = vim.api.nvim_create_augroup("LofiAutoplay", { clear = true })
+  if autoplay then
+    if vim.v.vim_did_enter == 1 then
+      vim.schedule(start_autoplay)
+    else
+      vim.api.nvim_create_autocmd("VimEnter", { group = group, once = true, callback = start_autoplay })
+    end
+  end
+end
+
+function M.pick()
+  manual = true
+  local choices = playlists.load(configured)
+  local names = vim.tbl_keys(choices)
+  table.sort(names)
+  vim.ui.select(names, { prompt = "Lofi playlist" }, function(name)
+    if name then
+      player.play(choices[name])
+    end
+  end)
+end
+
+function M.play()
+  manual = true
+  if not player.play() then
+    M.pick()
+  end
+end
+
+function M.stop()
+  manual = true
+  player.stop()
+end
+
+M.pause = player.pause
+
+function M.next()
+  player.skip(1)
+end
+
+function M.prev()
+  player.skip(-1)
+end
+
+function M.add()
+  local function warn(message)
+    vim.notify(message, vim.log.levels.WARN, { title = "Lofi" })
+  end
+
+  vim.ui.input({ prompt = "Playlist name: " }, function(name)
+    if not name then
+      return
+    end
+    name = vim.trim(name)
+    if not playlists.valid_name(name) then
+      warn("Enter a valid playlist name.")
+      return
+    end
+    if playlists.load(configured)[name] then
+      warn("A playlist named " .. name .. " already exists.")
+      return
+    end
+
+    local tracks = {}
+    local function prompt_track()
+      local prompt = #tracks == 0 and "Audio path or direct URL: " or "Audio path or direct URL (blank to save): "
+      vim.ui.input({ prompt = prompt }, function(source)
+        if source == nil then
+          return
+        end
+        if vim.trim(source) == "" then
+          if #tracks == 0 then
+            warn("Add at least one track.")
+            vim.schedule(prompt_track)
+            return
+          end
+          local saved, err = playlists.save(name, tracks, configured)
+          if saved then
+            vim.notify("Saved playlist " .. name, vim.log.levels.INFO, { title = "Lofi" })
+          else
+            warn("Could not save playlist: " .. tostring(err))
+          end
+          return
+        end
+
+        local track, err = playlists.track({ source = source })
+        if not track then
+          warn(err)
+          vim.schedule(prompt_track)
+          return
+        end
+        vim.ui.input({ prompt = "Song title (optional): " }, function(title)
+          if title == nil then
+            return
+          end
+          vim.ui.input({ prompt = "Artist (optional): " }, function(artist)
+            if artist == nil then
+              return
+            end
+            tracks[#tracks + 1] = playlists.track({
+              source = track.source,
+              title = vim.trim(title) ~= "" and title or track.title,
+              artist = artist,
+            })
+            vim.schedule(prompt_track)
+          end)
+        end)
+      end)
+    end
+    prompt_track()
+  end)
+end
+
+return M
