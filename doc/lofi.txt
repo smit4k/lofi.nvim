@@ -11,7 +11,9 @@ COMMANDS                                                        *lofi-commands*
 :Lofi prev        Play the previous track.
 :Lofi now         Show the current song or YouTube stream details again.
 :Lofi add         Create a playlist from local paths or HTTP(S) URLs.
-:Lofi remove      Press Enter on a saved playlist in Telescope to delete it.
+:Lofi remove      Remove a saved or bundled playlist in Telescope.
+
+Removing a bundled playlist hides it across Neovim sessions.
 
 For playlists of audio files, enter a blank source after the last track to
 save. Song titles and artists are optional. Playlists run in order and wrap
@@ -47,9 +49,9 @@ CONFIGURATION                                              *lofi-configuration*
     },
   })
 <
-Set autoplay to true for City Nights or to the name of a playlist to select
-it at startup. Playlists created with :Lofi add are saved below
-stdpath("data")/lofi/playlists.
+Set autoplay to true to play City Nights when available, or to the name of a
+playlist to select it at startup. Playlists created with :Lofi add are saved
+below stdpath("data")/lofi/playlists.
 
 REQUIREMENTS                                                  *lofi-requirements*
 

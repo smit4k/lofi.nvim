@@ -267,7 +267,7 @@ describe("lofi.nvim", function()
     end
     vim.cmd("Lofi remove")
     assert.equals("Remove Lofi playlist", picker_title)
-    assert.same({ name, "Morning" }, picker_results)
+    assert.same({ "City Nights", name, "Morning", "Sleep Tight", "Tranquil Trails" }, picker_results)
     assert(storage.load(configured)[name])
     assert.same({}, messages)
 
@@ -282,9 +282,40 @@ describe("lofi.nvim", function()
     assert.same({ "City Nights", "Configured", "Morning", "Sleep Tight", "Tranquil Trails" }, picker_results)
   end)
 
-  it("reports when there are no saved playlists to remove", function()
+  it("keeps a removed bundled playlist hidden across reloads", function()
+    playlist_to_select = "City Nights"
     vim.cmd("Lofi remove")
-    assert.same({ "No saved playlists to remove." }, messages)
+    assert.same({ "Removed playlist City Nights" }, messages)
+
+    package.loaded.lofi = nil
+    package.loaded["lofi.playlists"] = nil
+    lofi = require("lofi")
+    lofi.setup({ autoplay = true })
+    enter()
+    assert.same({}, jobs)
+    assert.same({ "Removed playlist City Nights" }, messages)
+
+    playlist_to_select = nil
+    vim.cmd.Lofi()
+    assert.same({ "Sleep Tight", "Tranquil Trails" }, picker_results)
+
+    local storage = require("lofi.playlists")
+    assert(storage.save("City Nights", { { source = first } }, {}))
+    select_playlist("City Nights")
+    assert.same({ "/usr/bin/afplay", first }, jobs[1].args)
+    vim.cmd("Lofi remove")
+    assert.is_nil(storage.load({})["City Nights"])
+  end)
+
+  it("reports when all playlists have been removed", function()
+    for _, name in ipairs({ "City Nights", "Sleep Tight", "Tranquil Trails" }) do
+      playlist_to_select = name
+      vim.cmd("Lofi remove")
+    end
+    messages, picker_results, playlist_to_select = {}, nil, nil
+    vim.cmd("Lofi remove")
+    vim.cmd("Lofi play")
+    assert.same({ "No playlists to remove.", "No playlists to play." }, messages)
     assert.is_nil(picker_results)
   end)
 

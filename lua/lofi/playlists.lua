@@ -35,6 +35,10 @@ local function directory()
   return vim.fn.stdpath("data") .. "/lofi/playlists"
 end
 
+local function disabled_bundled_path(name)
+  return directory() .. "/" .. vim.fn.sha256(name) .. ".disabled"
+end
+
 function M.valid_name(name)
   return type(name) == "string" and name ~= "" and vim.trim(name) == name and not name:find("%c")
 end
@@ -108,10 +112,13 @@ local function read_tracks(tracks)
 end
 
 function M.configure(custom)
-  local playlists = vim.tbl_extend("keep", bundled, {})
+  local playlists = {}
   for name, tracks in pairs(custom) do
     assert(M.valid_name(name), "lofi.nvim: Invalid playlist name.")
-    assert(not playlists[name], "lofi.nvim: Duplicate playlist name " .. name)
+    assert(
+      not bundled[name] or vim.fn.isdirectory(disabled_bundled_path(name)) == 1,
+      "lofi.nvim: Duplicate playlist name " .. name
+    )
     local normalized, err = read_tracks(tracks)
     assert(normalized, "lofi.nvim: " .. name .. ": " .. (err or ""))
     playlists[name] = normalized
@@ -121,16 +128,24 @@ end
 
 function M.load(configured)
   local playlists = vim.tbl_extend("keep", configured, {})
-  local saved_paths = {}
+  local removable = {}
+  for name, tracks in pairs(bundled) do
+    local path = disabled_bundled_path(name)
+    if not playlists[name] and vim.fn.isdirectory(path) == 0 then
+      playlists[name] = tracks
+      removable[name] = path
+    end
+  end
+
   local dir = directory()
   local entries = uv.fs_scandir(dir)
   if not entries then
-    return playlists, saved_paths
+    return playlists, removable
   end
   while true do
     local filename, kind = uv.fs_scandir_next(entries)
     if not filename then
-      return playlists, saved_paths
+      return playlists, removable
     end
     if kind == "file" and filename:match("^%x+%.json$") then
       local path = dir .. "/" .. filename
@@ -141,7 +156,7 @@ function M.load(configured)
         local tracks = read_tracks(saved.tracks)
         if tracks then
           playlists[saved.name] = tracks
-          saved_paths[saved.name] = path
+          removable[saved.name] = path
         end
       end
     end
@@ -177,11 +192,16 @@ function M.save(name, tracks, configured)
   return saved, err
 end
 
-function M.remove(name, configured)
-  local _, saved_paths = M.load(configured)
-  local path = saved_paths[name]
-  if not path then
-    return nil, "No saved playlist named " .. name .. "."
+function M.remove(name, path)
+  if path == disabled_bundled_path(name) then
+    local ok, result = pcall(vim.fn.mkdir, path, "p", tonumber("700", 8))
+    if not ok then
+      return nil, result
+    end
+    if result == 0 and vim.fn.isdirectory(path) == 0 then
+      return nil, "Could not create " .. path .. "."
+    end
+    return true
   end
   return uv.fs_unlink(path)
 end

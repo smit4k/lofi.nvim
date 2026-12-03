@@ -31,9 +31,11 @@ Open `:Lofi`, type to filter the playlists, and press Enter to play one. Call `s
 | `:Lofi prev` | Play the previous track. |
 | `:Lofi now` | Show the current song or YouTube stream details again, even while paused. |
 | `:Lofi add` | Create and save a playlist. |
-| `:Lofi remove` | Select a saved playlist in Telescope and press Enter to delete it. |
+| `:Lofi remove` | Select a saved or bundled playlist in Telescope and press Enter to remove it. |
 
 Playlists play in order and wrap at the end. The now-playing bars are a short decorative animation. Direct audio files are downloaded one track at a time, with a 60-second timeout and a 64 MiB limit. Local formats depend on your system player.
+
+Removing a bundled playlist hides it across Neovim sessions.
 
 ## Custom playlists and autoplay
 
@@ -71,7 +73,7 @@ require("lofi").setup({
 })
 ```
 
-Set `autoplay = true` for City Nights or `autoplay = "My mixes"` for a named playlist. With autoplay off, playback starts when you choose a playlist.
+Set `autoplay = true` to play City Nights when available or `autoplay = "My mixes"` for a named playlist. With autoplay off, playback starts when you choose a playlist.
 
 ## Music credits
 

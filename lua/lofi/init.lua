@@ -2,7 +2,7 @@ local playlists = require("lofi.playlists")
 local player = require("lofi.player")
 local M = {}
 
-local configured = playlists.configure({})
+local configured = {}
 local autoplay = false
 local started, manual
 
@@ -15,7 +15,7 @@ local function start_autoplay()
   local tracks = playlists.load(configured)[name]
   if tracks then
     player.play(tracks)
-  else
+  elseif autoplay ~= true then
     vim.notify("Unknown autoplay playlist: " .. name, vim.log.levels.WARN, { title = "Lofi" })
   end
 end
@@ -71,6 +71,10 @@ end
 
 function M.pick()
   local choices = playlists.load(configured)
+  if not next(choices) then
+    vim.notify("No playlists to play.", vim.log.levels.INFO, { title = "Lofi" })
+    return
+  end
   if pick_playlist("Lofi playlists", choices, function(name)
     player.play(choices[name])
   end) then
@@ -79,14 +83,14 @@ function M.pick()
 end
 
 function M.remove()
-  local _, saved_paths = playlists.load(configured)
-  if not next(saved_paths) then
-    vim.notify("No saved playlists to remove.", vim.log.levels.INFO, { title = "Lofi" })
+  local _, removable = playlists.load(configured)
+  if not next(removable) then
+    vim.notify("No playlists to remove.", vim.log.levels.INFO, { title = "Lofi" })
     return
   end
 
-  pick_playlist("Remove Lofi playlist", saved_paths, function(name)
-    local removed, err = playlists.remove(name, configured)
+  pick_playlist("Remove Lofi playlist", removable, function(name)
+    local removed, err = playlists.remove(name, removable[name])
     if removed then
       vim.notify("Removed playlist " .. name, vim.log.levels.INFO, { title = "Lofi" })
     else
