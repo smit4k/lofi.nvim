@@ -11,7 +11,7 @@ local frames = {
 }
 
 function M.now_playing(track)
-  local heading = "Lofi | Now playing"
+  local heading = "Now playing"
   local gap = "  "
   local song = track.title .. " - " .. track.artist
   local ok, notify = pcall(require, "notify")
